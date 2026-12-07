@@ -267,6 +267,15 @@ def bootstrap(
 ) -> int:
     """Run updater_bootstrap against a generated manifest and validate output."""
     modules = locked_module_versions(module_lock, version, channel)
+    bootstrapper_help = subprocess.run(
+        [str(bootstrapper), "--help"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    headless_flag = (
+        "--no-gui" if "--no-gui" in bootstrapper_help.split() else "--no-zenity"
+    )
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         manifest_path = Path(tmp) / "manifest.json"
@@ -280,7 +289,7 @@ def bootstrap(
             repository_url = f"http://{host}:{port}/"
             command = [
                 str(bootstrapper),
-                "--no-zenity",
+                headless_flag,
                 str(root),
                 channel,
                 repository_url,
