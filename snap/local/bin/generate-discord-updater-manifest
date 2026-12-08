@@ -287,16 +287,31 @@ def bootstrap(
         try:
             host, port = server.server_address
             repository_url = f"http://{host}:{port}/"
-            command = [
-                str(bootstrapper),
-                headless_flag,
-                str(root),
-                channel,
-                repository_url,
-            ]
-            result = subprocess.run(
-                command, check=False, env=updater_bootstrap_env()
-            )
+            command = [str(bootstrapper), headless_flag, str(root), channel]
+            if "[repository-url]" in bootstrapper_help:
+                command.append(repository_url)
+                result = subprocess.run(
+                    command, check=False, env=updater_bootstrap_env()
+                )
+            else:
+                settings_path = root / "launcher_settings.toml"
+                with tempfile.TemporaryDirectory(dir=root) as backup_dir:
+                    backup_path = Path(backup_dir) / settings_path.name
+                    had_settings = settings_path.exists() or settings_path.is_symlink()
+                    if had_settings:
+                        settings_path.replace(backup_path)
+                    try:
+                        settings_path.write_text(
+                            f'new_update_endpoint = "{repository_url}"\n',
+                            encoding="utf-8",
+                        )
+                        result = subprocess.run(
+                            command, check=False, env=updater_bootstrap_env()
+                        )
+                    finally:
+                        settings_path.unlink(missing_ok=True)
+                        if had_settings:
+                            backup_path.replace(settings_path)
         finally:
             server.shutdown()
 
