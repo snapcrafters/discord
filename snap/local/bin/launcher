@@ -21,6 +21,23 @@ if [[ "${use_x11}" == "true" ]]; then
     opts+=("--ozone-platform=x11")
 fi
 
+# Both the native voice writer and Discord's read/delete helpers use this
+# module-data directory. Leave the modules themselves in the read-only snap.
+export DISCORD_MODULE_DATA_DIR="${XDG_RUNTIME_DIR}/discord-module-data-${SNAP_REVISION}"
+voice_data="${DISCORD_MODULE_DATA_DIR}/discord_voice"
+if [[ ! -d "${voice_data}" ]]; then
+    mkdir -p -m 0700 "${DISCORD_MODULE_DATA_DIR}"
+    models="${SNAP}/usr/share/discord/resources/standalone_modules/discord_voice"
+    staging="$(mktemp -d "${DISCORD_MODULE_DATA_DIR}/.voice.XXXXXX")"
+    trap 'rm -rf -- "${staging}"' EXIT
+    cp -- "${models}/selfie_segmentation.tflite" \
+          "${models}/selfie_segmentation_landscape.tflite" "${staging}/"
+    # Publish both models together, allowing another launch to have done it first.
+    mv -T -- "${staging}" "${voice_data}" || [[ -d "${voice_data}" ]]
+    rm -rf -- "${staging}"
+    trap - EXIT
+fi
+
 # Apply the two-model read-only workaround and initialize the renderer's
 # existing OpenH264 command-line path in libffmpeg.
 export LD_PRELOAD="${SNAP}/lib/discord-readonly-voice-model.so${LD_PRELOAD:+:${LD_PRELOAD}}"
